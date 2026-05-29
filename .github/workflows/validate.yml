@@ -1,0 +1,79 @@
+# ─────────────────────────────────────────────────────────────
+#  Validate — runs on every PR and every push to main
+#
+#  Steps per module:
+#    1. terraform fmt -check   (formatting)
+#    2. terraform init -backend=false + terraform validate
+#    3. terraform test         (mock-provider tests, no cloud creds needed)
+#
+#  No cloud credentials required — all tests use mock_provider blocks.
+# ─────────────────────────────────────────────────────────────
+
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  fmt:
+    name: Format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9"
+
+      - name: terraform fmt -check (recursive)
+        run: terraform fmt -check -recursive
+
+  validate:
+    name: Validate & test — ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    needs: fmt
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - container-runtime/aws
+          - container-runtime/azure
+          - container-runtime/gcp
+          - networking/aws
+          - networking/azure
+          - networking/gcp
+          - oidc/aws
+          - oidc/azure
+          - oidc/gcp
+          - registry/aws
+          - registry/azure
+          - registry/gcp
+          - state-backend/aws
+          - state-backend/azure
+          - state-backend/gcp
+
+    defaults:
+      run:
+        working-directory: modules/${{ matrix.module }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9"
+
+      - name: terraform init (no backend)
+        run: terraform init -backend=false
+
+      - name: terraform validate
+        run: terraform validate
+
+      - name: terraform test (mock provider)
+        run: terraform test -filter=validate

@@ -1,0 +1,167 @@
+# ─────────────────────────────────────────────────────────────
+#  Integration — creates and destroys REAL cloud resources.
+#
+#  Triggered:
+#    - Manually via workflow_dispatch (choose cloud + module)
+#    - Nightly schedule (all modules for each cloud)
+#
+#  Requires GitHub Actions secrets / variables:
+#    Azure:  AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#    AWS:    AWS_ROLE_ARN, AWS_REGION
+#    GCP:    GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT, GCP_PROJECT_ID
+#
+#  Auth uses OIDC — no stored passwords or long-lived keys.
+# ─────────────────────────────────────────────────────────────
+
+name: Integration
+
+on:
+  schedule:
+    - cron: "0 2 * * *"   # 02:00 UTC nightly
+  workflow_dispatch:
+    inputs:
+      cloud:
+        description: "Cloud to test (azure | aws | gcp | all)"
+        required: true
+        default: all
+        type: choice
+        options: [azure, aws, gcp, all]
+
+permissions:
+  contents: read
+  id-token: write   # Required for OIDC token exchange
+
+# ── Azure integration ──────────────────────────────────────────
+jobs:
+  azure:
+    name: Azure — ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.cloud == 'azure' ||
+      inputs.cloud == 'all'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - container-runtime/azure
+          - networking/azure
+          - oidc/azure
+          - registry/azure
+          - state-backend/azure
+
+    defaults:
+      run:
+        working-directory: modules/${{ matrix.module }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9"
+
+      - name: Azure OIDC login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: terraform init
+        run: terraform init -backend=false
+
+      - name: terraform test (integration)
+        run: terraform test -filter=integration
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          ARM_USE_OIDC: "true"
+
+# ── AWS integration ────────────────────────────────────────────
+  aws:
+    name: AWS — ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.cloud == 'aws' ||
+      inputs.cloud == 'all'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - container-runtime/aws
+          - networking/aws
+          - oidc/aws
+          - registry/aws
+          - state-backend/aws
+
+    defaults:
+      run:
+        working-directory: modules/${{ matrix.module }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9"
+
+      - name: AWS OIDC login
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: terraform init
+        run: terraform init -backend=false
+
+      - name: terraform test (integration)
+        run: terraform test -filter=integration
+
+# ── GCP integration ────────────────────────────────────────────
+  gcp:
+    name: GCP — ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.cloud == 'gcp' ||
+      inputs.cloud == 'all'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - container-runtime/gcp
+          - networking/gcp
+          - oidc/gcp
+          - registry/gcp
+          - state-backend/gcp
+
+    defaults:
+      run:
+        working-directory: modules/${{ matrix.module }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9"
+
+      - name: GCP OIDC login
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: terraform init
+        run: terraform init -backend=false
+
+      - name: terraform test (integration)
+        run: terraform test -filter=integration
+        env:
+          GOOGLE_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
