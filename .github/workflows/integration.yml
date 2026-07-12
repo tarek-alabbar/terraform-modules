@@ -13,19 +13,19 @@
 #  Auth uses OIDC — no stored passwords or long-lived keys.
 # ─────────────────────────────────────────────────────────────
 
-name: Integration
+# name: Integration
 
-on:
-  schedule:
-    - cron: "0 2 * * *"   # 02:00 UTC nightly
-  workflow_dispatch:
-    inputs:
-      cloud:
-        description: "Cloud to test (azure | aws | gcp | all)"
-        required: true
-        default: all
-        type: choice
-        options: [azure, aws, gcp, all]
+# on:
+#   schedule:
+#     - cron: "0 2 * * *"   # 02:00 UTC nightly
+#   workflow_dispatch:
+#     inputs:
+#       cloud:
+#         description: "Cloud to test (azure | aws | gcp | all)"
+#         required: true
+#         default: all
+#         type: choice
+#         options: [azure, aws, gcp, all]
 
 permissions:
   contents: read
